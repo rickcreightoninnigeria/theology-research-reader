@@ -87,7 +87,23 @@ export function chicagoWork(citation, record = null, { chapterAuthors = [] } = {
       .filter(Boolean)
       .join(' ');
   }
-  switch (citation.type) {
+  // A work that stands inside another publication (a chapter in someone's volume) names that publication, its editors and the pages.
+  if (['chapter', 'reference_entry'].includes(citation.type) && container?.title) {
+    const editors = (container.editors ?? []).filter((e) => e?.name);
+    const within = [
+      `In ${strip(container.title)}`,
+      editors.length > 0 ? `edited by ${names(editors, false)}` : null,
+      citation.pages ?? container.pages ?? null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    return [who, `“${end(`${title}${subtitle}`)}”`, end(within), publication(citation) && end(publication(citation))]
+      .filter(Boolean)
+      .join(' ');
+  }
+  // A lecture printed in a journal is cited as the article it is there.
+  const inJournal = citation.type === 'conference_paper' && container?.type === 'journal' && Boolean(container.title);
+  switch (inJournal ? 'article' : citation.type) {
     case 'article':
     case 'review': {
       const journal = container
@@ -118,6 +134,30 @@ export function chicagoWork(citation, record = null, { chapterAuthors = [] } = {
     default:
       return `${who} ${end(`${title}${subtitle}`)} ${publication(citation)}.`.replace(/\s+/g, ' ').trim();
   }
+}
+
+/**
+ * Who wrote a record or source and what it stands in, as short labelled lines ("Author: …", "In: …") for text that leaves the app
+ * (an AI prompt, a problem report), where a chapter title alone does not say which book is meant. Empty for any other kind of item.
+ */
+export function workLines(data, key, t) {
+  const record = data.records.get(key) ?? null;
+  const sourceId = record?.source ?? key;
+  const citation = data.sources.get(sourceId)?.citation ?? null;
+  const part = record !== null && sourceId !== key;
+  const named = (role) => (citation?.creators ?? []).filter((c) => c.role === role);
+  const chapterAuthors = part ? (record.authors?.ids ?? []).map((id) => ({ name: data.titleOf(id) })) : [];
+  const authors = chapterAuthors.length > 0 ? chapterAuthors : named('author');
+  const lines = [];
+  if (authors.length > 0) lines.push(`${t('work_author')}: ${names(authors, false)}`);
+  if (citation === null) return lines;
+  const outer = part ? citation : citation.container;
+  const editors = part ? named('editor') : (outer?.editors ?? named('editor'));
+  const edited = editors.length > 0 ? t('work_edited_by', { names: names(editors, false) }) : null;
+  const heading = outer?.title ? strip(`${outer.title}${part && outer.subtitle ? `: ${outer.subtitle}` : ''}`) : null;
+  if (heading) lines.push(`${t('work_in')}: ${heading}${edited ? ` (${edited})` : ''}`);
+  else if (edited) lines.push(`${t('work_editors')}: ${names(editors, false)}`);
+  return lines;
 }
 
 const MONTHS = [

@@ -4,7 +4,7 @@
 import { exportJson, exportMarkdown } from './export.js';
 import { buildBackup, restoreBackup } from './backup.js';
 import * as w from './workspace.js';
-import { el, linkTo } from './ui.js';
+import { el, linkTo, richText } from './ui.js';
 
 /** Saves text as a file in the browser (no server involved). */
 export function downloadText(doc, filename, text, type = 'text/plain') {
@@ -41,15 +41,20 @@ const safe =
 
 function noteItem(ctx, note, refresh) {
   const { doc, t, data } = ctx;
-  const target = w.resolveTarget(data, note.fields.target);
-  const item = el(doc, 'li', { class: 'note', 'data-note': note.key });
+  const target = w.resolveTarget(data, note.fields.target, note.fields.section ?? null);
+  // `data-target` says what the note belongs to, so the margin can stand it beside that part of the page (D105).
+  const item = el(doc, 'li', { class: 'note', 'data-note': note.key, 'data-target': note.fields.target });
   const head = el(doc, 'p', { class: 'meta' }, el(doc, 'span', { class: 'reference', text: target.reference }), ' ');
   head.append(
     target.exists && target.path !== null
-      ? linkTo(doc, ctx, note.fields.target, target.title)
+      ? w.sectionTarget(note.fields.target)
+        ? el(doc, 'a', { href: ctx.href(target.path), 'data-link': true }, richText(doc, target.title))
+        : linkTo(doc, ctx, note.fields.target, target.title)
       : el(doc, 'span', { class: 'missing', text: t('ws_target_gone') }),
   );
-  item.append(head, el(doc, 'p', { class: 'note-text', text: note.fields.text }));
+  const { ai } = note.fields;
+  const label = ai ? el(doc, 'p', { class: 'ai-label', text: t('ws_ai_label', { by: ai.by, asked: ai.asked }) }) : null;
+  item.append(...[head, label, el(doc, 'p', { class: 'note-text', text: note.fields.text })].filter(Boolean));
   const edit = el(doc, 'button', { type: 'button', text: t('ws_edit') });
   const remove = el(doc, 'button', { type: 'button', text: t('ws_delete') });
   edit.addEventListener('click', () => {
@@ -64,7 +69,7 @@ function noteItem(ctx, note, refresh) {
         await refresh();
       }),
     );
-    item.replaceChildren(head, area, save);
+    item.replaceChildren(...[head, label, area, save].filter(Boolean));
   });
   remove.addEventListener(
     'click',
@@ -76,6 +81,30 @@ function noteItem(ctx, note, refresh) {
   );
   item.append(el(doc, 'p', {}, edit, ' ', remove));
   return item;
+}
+
+// A note being written but not yet added is kept as it is typed (D139), on this computer only, so that leaving the page (or anything
+// that redraws it) does not lose it. It is put back when the page is opened again, and forgotten once the note is added or emptied.
+const DRAFT_KEY = 'cl_note_draft:';
+
+/** The unsent note kept for a page: { text, target } or null. */
+export function readNoteDraft(id, storage = globalThis.localStorage) {
+  try {
+    const draft = JSON.parse(storage?.getItem(DRAFT_KEY + id) ?? 'null');
+    return typeof draft?.text === 'string' && draft.text.trim() !== '' ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps (or, when empty, forgets) the unsent note for a page. */
+export function keepNoteDraft(id, draft, storage = globalThis.localStorage) {
+  try {
+    if (!draft || draft.text.trim() === '') storage?.removeItem(DRAFT_KEY + id);
+    else storage?.setItem(DRAFT_KEY + id, JSON.stringify({ text: draft.text, target: draft.target ?? null }));
+  } catch {
+    // not kept: the text stays in the box for as long as the page is open
+  }
 }
 
 /**
@@ -98,7 +127,9 @@ export function workspaceBlock(ctx, { id, targets = [id] }) {
     const progress = await w.getProgress(ctx.idb, id);
     const projects = await w.listProjects(ctx.idb);
     const inProjects = new Set((await w.projectsContaining(ctx.idb, id)).map((p) => p.key));
-    const notes = await w.listNotes(ctx.idb, { targets: [...targets, ...data.claimsOf(id).map((c) => c.id)] });
+    // Notes made before the knowledge base re-keyed this page's ids (D154) still belong to it.
+    const own = [...targets, ...data.claimsOf(id).map((c) => c.id)];
+    const notes = await w.listNotes(ctx.idb, { targets: [...own, ...own.flatMap((x) => data.formerIds?.(x) ?? [])] });
     const bar = el(doc, 'p', { class: 'ws-bar' });
 
     const bm = el(doc, 'button', {
@@ -151,21 +182,57 @@ export function workspaceBlock(ctx, { id, targets = [id] }) {
     const area = el(doc, 'textarea', { id: 'note-text', rows: '3' });
     form.append(el(doc, 'label', { for: 'note-text', text: t('ws_new_note') }), area);
     let select = null;
-    if (targets.length > 1 || data.claimsOf(id).length > 0) {
+    // A note may be on the whole page, one of its sections (D105), one of its claims or one of its quotations.
+    const sections = ctx.sections?.() ?? [];
+    const quotations = data.quotationsOf?.(id) ?? [];
+    if (targets.length > 1 || data.claimsOf(id).length > 0 || sections.length > 0) {
       select = el(doc, 'select', { id: 'note-target', 'aria-label': t('ws_note_on') });
       select.append(el(doc, 'option', { value: id, text: t('ws_note_on_this') }));
+      for (const sec of sections)
+        select.append(
+          el(doc, 'option', {
+            value: `${id}#s:${sec.key}`,
+            'data-section': sec.label,
+            text: t('ws_note_on_section', { name: sec.label }),
+          }),
+        );
       for (const c of data.claimsOf(id))
         select.append(el(doc, 'option', { value: c.id, text: t('ws_note_on_claim', { number: c.number ?? '' }) }));
+      for (const [i, q] of quotations.entries())
+        if (q.id) select.append(el(doc, 'option', { value: q.id, text: t('ws_note_on_quotation', { number: i + 1 }) }));
+      // Once the reader has chosen, the choice is not changed for them (the margin otherwise follows the section being read).
+      select.addEventListener('change', () => {
+        select.dataset.chosen = 'yes';
+        keep();
+      });
       form.append(select);
     }
-    form.append(el(doc, 'button', { type: 'submit', text: t('ws_add_note') }));
+    // The unsent note, kept as it is typed and put back here (D139).
+    const kept = el(doc, 'span', { class: 'hint note-draft-status', role: 'status' });
+    const keep = () => {
+      keepNoteDraft(id, { text: area.value, target: select?.value ?? null });
+      kept.textContent = area.value.trim() === '' ? '' : ` ${t('ws_note_draft_kept')}`;
+    };
+    const draft = readNoteDraft(id);
+    if (draft) {
+      area.value = draft.text;
+      if (select && [...select.options].some((o) => o.value === draft.target)) {
+        select.value = draft.target;
+        select.dataset.chosen = 'yes';
+      }
+      kept.textContent = ` ${t('ws_note_draft_kept')}`;
+    }
+    area.addEventListener('input', keep);
+    form.append(el(doc, 'button', { type: 'submit', text: t('ws_add_note') }), kept);
     form.addEventListener(
       'submit',
       safe(ctx, body, async (event) => {
         event.preventDefault();
         const text = area.value.trim();
         if (text === '') return;
-        await w.addNote({ idb: ctx.idb, target: select?.value ?? id, text });
+        const section = select?.selectedOptions?.[0]?.dataset.section ?? null;
+        await w.addNote({ idb: ctx.idb, target: select?.value ?? id, text, section });
+        keepNoteDraft(id, null);
         await refresh();
       }),
     );
@@ -178,6 +245,8 @@ export function workspaceBlock(ctx, { id, targets = [id] }) {
       list.children.length > 0 ? list : el(doc, 'p', { class: 'hint', text: t('ws_no_notes_here') }),
     );
   }
+  // Another part of the page saved a note here (a reply from Claude, say).
+  block.addEventListener('notes-changed', safe(ctx, body, refresh));
   safe(ctx, body, refresh)();
   return block;
 }

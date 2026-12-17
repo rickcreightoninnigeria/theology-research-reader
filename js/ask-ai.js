@@ -2,6 +2,8 @@
 // A prompt is: the guardrail preamble (on by default, and the reader can edit or remove it), a purpose template, then the excerpt with
 // its record key and verification status, so any answer can be traced back. All wording comes from the locale files.
 
+import { workLines } from './cite.js';
+
 export const PURPOSES = ['beginner', 'history', 'comparison', 'critique', 'assessment', 'reading', 'essays'];
 export const EXCERPT_LIMIT = 2500;
 
@@ -25,7 +27,9 @@ export function describeTarget(ctx, id) {
     const summary = fields.find((f) =>
       ['Summary', 'Purpose and overall argument', 'Author’s purpose and overall argument'].includes(f.name),
     )?.value;
-    const claims = data.claimsOf(record?.key ?? id).map((c, i) => `${i + 1}. ${plain(c.text)}`);
+    const claims = data
+      .claimsOf(record?.key ?? id)
+      .map((c, i) => `${i + 1}. ${plain(c.text)}${c.locator ? ` (${c.locator})` : ''}`);
     const parts = [
       summary ? plain(summary) : null,
       claims.length ? `${t('ask_claims_heading')}\n${claims.join('\n')}` : null,
@@ -33,6 +37,7 @@ export function describeTarget(ctx, id) {
     const verification = record?.verification;
     return {
       title,
+      work: workLines(data, id, t),
       key: id,
       status: verification
         ? `${t(`badge_verification_${verification.quotations}`)}; ${t(`badge_pages_${verification.pages}`)}`
@@ -63,12 +68,13 @@ export function describeTarget(ctx, id) {
 }
 
 /** The whole prompt as text. `preamble` is the guardrail text (or null to leave it out). */
-export function buildPrompt({ t, purpose, target, preamble }) {
+export function buildPrompt({ t, purpose, instruction = null, target, preamble }) {
   const out = [];
   if (preamble !== null && preamble !== undefined && preamble.trim() !== '') out.push(preamble.trim(), '');
-  out.push(t(`ask_purpose_${purpose}_prompt`), '');
+  out.push(instruction ?? t(`ask_purpose_${purpose}_prompt`), '');
   out.push(
     `${t('ask_label_title')}: ${target.title}`,
+    ...(target.work ?? []),
     `${t('ask_label_key')}: ${target.key}`,
     `${t('ask_label_status')}: ${target.status}`,
     '',

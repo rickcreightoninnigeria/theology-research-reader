@@ -1,20 +1,25 @@
 // The reading pages (stage 5): publication landing page, chapter page, argument, concept, thinker, scholar, and About.
 // Each function returns a DOM element. They read from `ctx` ({ doc, t, data, href, appVersion, now }).
 
-import { chicagoPlatform, chicagoWork, needsLocatorWarning, yearOf } from './cite.js';
+import { chicagoPlatform, chicagoWork, needsLocatorWarning, workLines, yearOf } from './cite.js';
 import { caveatText, locatorText, renderFieldText } from './format-text.js';
 import { renderHubTable } from './lists.js';
 import { askAiBlock } from './ask-ai-ui.js';
+import { askClaudeBlock } from './ask-claude.js';
 import {
   isLocated,
   linksFor,
   openCopy,
   openFormat,
+  otherFormats,
+  opensInZotero,
   pageFromClaim,
   pageFromLocator,
   positionKind,
 } from './my-library.js';
+import { mediaBlock } from './my-media.js';
 import { elsewhereSection } from './thinkers-view.js';
+import { highlightsBlock } from './zotero-highlights.js';
 import { workspaceBlock } from './workspace-ui.js';
 import { buildReportMessage, reportMailto } from './report.js';
 import {
@@ -110,6 +115,7 @@ export function actions(ctx, { key, title, cite, citeShown = null }) {
     message.value = buildReportMessage({
       key,
       title,
+      work: workLines(data, key, t),
       collectionVersion: data.site.collectionVersion ?? '—',
       appVersion: ctx.appVersion,
       free: area.value,
@@ -144,7 +150,8 @@ export function actions(ctx, { key, title, cite, citeShown = null }) {
   );
   bar.append(el(doc, 'p', { class: 'print-row' }, print), printed);
   const ask = askAiBlock(ctx, { id: key });
-  bar.append(...(citeShown ? [] : [citeBox]), ...(ask ? [ask] : []), reportBox);
+  const claude = askClaudeBlock(ctx, { id: key });
+  bar.append(...(citeShown ? [] : [citeBox]), ...[ask, claude].filter(Boolean), reportBox);
   return bar;
 }
 
@@ -227,7 +234,7 @@ function openAtPage(ctx, sourceId, page, quoteId = null) {
       ...(found ? { quote: quoteId } : { page }),
       baseUrl: ctx.baseUrl,
     });
-    status.textContent = result.ok ? t('lib_opened') : t('lib_failed');
+    status.textContent = result.ok ? t(result.zotero ? 'lib_opened_zotero' : 'lib_opened') : t('lib_failed');
     // The good news goes away by itself; a failure stays until the next try.
     if (result.ok) setTimeout(() => (status.textContent = ''), 4000);
   });
@@ -246,8 +253,18 @@ function claimsList(ctx, record) {
   const list = el(doc, 'ol', { id: 'record-claims' });
   for (const c of data.claimsOf(record.key)) {
     const item = el(doc, 'li', { id: c.id });
-    item.append(richText(doc, c.text), ' ', badge(doc, t, 'pages', record.verification?.pages ?? 'unstated'));
-    const claimOpen = openAtPage(ctx, record.source ?? record.key, pageFromClaim(c.text));
+    item.append(
+      richText(doc, c.text),
+      // A Record format 2 claim carries its location apart from its words (D128).
+      c.locator ? el(doc, 'span', { class: 'meta', text: ` (${c.locator})` }) : '',
+      ' ',
+      badge(doc, t, 'pages', record.verification?.pages ?? 'unstated'),
+    );
+    const claimOpen = openAtPage(
+      ctx,
+      record.source ?? record.key,
+      (c.locator ? pageFromLocator(c.locator) : null) ?? pageFromClaim(c.text),
+    );
     if (claimOpen) item.append(claimOpen);
     list.append(item);
   }
@@ -305,7 +322,8 @@ function unitsOf(ctx, record, { claimsInFields = false } = {}) {
 }
 
 function creatorsText(citation) {
-  return (citation.creators ?? [])
+  // The editors of a volume the work stands in belong here too.
+  return [...(citation.creators ?? []), ...(citation.container?.editors ?? [])]
     .map((c) => `${c.display_name ?? c.name}${c.role && c.role !== 'author' ? ` (${c.role})` : ''}`)
     .join('; ');
 }
@@ -330,15 +348,23 @@ function openCopyControls(ctx, sourceId, section = null) {
   if (format === null) return null;
   const status = el(doc, 'p', { id: 'my-copies-status', class: 'hint', role: 'status' });
   const opener = (id, label, options) => {
-    const button = el(doc, 'button', { type: 'button', id, text: label });
+    // The format (or "chapter") lets the side margin show the button in a few letters ("PDF↗", D139).
+    const short = options.section !== undefined ? 'chapter' : (options.format ?? format).toUpperCase();
+    const button = el(doc, 'button', { type: 'button', id, 'data-short': short, text: label });
     button.addEventListener('click', async () => {
       status.textContent = '';
       const result = await openCopy(ctx.myLibrary, sourceId, { ...options, baseUrl: ctx.baseUrl });
-      status.textContent = result.ok ? t('lib_opened') : t('lib_failed');
+      status.textContent = result.ok ? t(result.zotero ? 'lib_opened_zotero' : 'lib_opened') : t('lib_failed');
     });
     return button;
   };
-  const row = el(doc, 'p', {}, opener('open-my-copy', t('lib_open', { format: format.toUpperCase() }), {}));
+  const label = t(opensInZotero(ctx.myLibrary, sourceId) ? 'lib_open_in_zotero' : 'lib_open', {
+    format: format.toUpperCase(),
+  });
+  const row = el(doc, 'p', {}, opener('open-my-copy', label, {}));
+  // The same copy in another format (a Calibre book kept as EPUB and PDF): a button for each, opened whole.
+  for (const other of otherFormats(ctx.myLibrary, sourceId))
+    row.append(' ', opener(`open-my-copy-${other}`, t('lib_open', { format: other.toUpperCase() }), { format: other }));
   if (section !== null && positionKind(ctx.myLibrary, sourceId) === 'section')
     row.append(' ', opener('open-my-chapter', t('lib_open_chapter'), { section }));
   return el(doc, 'div', { class: 'open-copy' }, row, status);
@@ -349,7 +375,7 @@ function openCopyControls(ctx, sourceId, section = null) {
  * reader's own machine). The links open programs on this computer; the browser may ask permission the first time. A page that shows the
  * open button higher up asks for the rest only (`open: false`); null when there is nothing to show.
  */
-export function myCopiesBlock(ctx, sourceId, { section = null, open = true } = {}) {
+export function myCopiesBlock(ctx, sourceId, { section = null, open = true, quotes = null } = {}) {
   const { doc, t } = ctx;
   const links = linksFor(ctx.myLibrary, sourceId);
   const controls = open ? openCopyControls(ctx, sourceId, section) : null;
@@ -370,6 +396,9 @@ export function myCopiesBlock(ctx, sourceId, { section = null, open = true } = {
       ),
     );
   }
+  // The owner's Zotero highlights on the copy (D114), on the source's own page only (`quotes` given).
+  if (quotes !== null && links.some((l) => l.kind === 'zotero-item'))
+    box.append(highlightsBlock(ctx, sourceId, quotes));
   return box;
 }
 
@@ -426,7 +455,7 @@ export function renderPublication(ctx, id) {
   main.append(el(doc, 'h2', { text: t('pub_details') }));
   main.append(el(doc, 'p', { id: 'bibliography', class: 'citation', text: cite.work }));
   const details = rows('pub-details');
-  if (citation.creators?.length) details.row(t('pub_creators'), creatorsText(citation));
+  if (creatorsText(citation)) details.row(t('pub_creators'), creatorsText(citation));
   const copy = openCopyControls(ctx, id);
   main.append(details.dl, el(doc, 'div', { class: 'top-actions' }, citing.citeBox, copy));
 
@@ -539,8 +568,17 @@ export function renderPublication(ctx, id) {
   const unique = main.querySelectorAll('[id="related-heading"]');
   unique.forEach((node, index) => index > 0 && node.removeAttribute('id'));
   main.append(metaLine(ctx, data.idsOfSource(id)));
-  const copies = myCopiesBlock(ctx, id, { open: false });
+  // The source's quotations and its chapters', for marking a highlight that is also one of them.
+  const quotes = [id, ...chapters.map((c) => c.key)].flatMap((key) => {
+    const path = data.pathOf(key);
+    return data
+      .quotationsOf(key)
+      .map((q) => ({ text: q.text, href: path === null ? null : `${ctx.href(path)}#${q.id}` }));
+  });
+  const copies = myCopiesBlock(ctx, id, { open: false, quotes });
   if (copies) main.append(copies);
+  const media = mediaBlock(ctx, id);
+  if (media) main.append(media);
   main.append(actions(ctx, { key: id, title: citation.title, cite, citeShown: citing }));
   return main;
 }
@@ -666,6 +704,8 @@ export function renderChapter(ctx, key) {
   if (steps) main.append(steps.foot);
   const copies = myCopiesBlock(ctx, record.source, { section: plainTitle(record.title) });
   if (copies) main.append(copies);
+  const media = mediaBlock(ctx, record.source, key);
+  if (media) main.append(media);
   const groups = data.related([key, ...data.claimsOf(key).map((c) => c.id)]);
   const rel = relatedSection(doc, ctx, groups);
   if (rel) main.append(rel);

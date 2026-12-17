@@ -1,10 +1,13 @@
 // Application start-up. It wires the modules together; the logic lives in the modules and is tested there.
 
 import './vendor/jszip.min.js'; // sets globalThis.JSZip
+import { renderCollections } from './collections-view.js';
+import { attachMargins, rememberVisit } from './page-margins.js';
+import { pageSections } from './page-outline.js';
 import { collectDiagnostics, formatDiagnosticsReport } from './diagnostics.js';
 import { checkForUpdate, firstInstall, readJson, startSession, storageUse } from './collection.js';
 import { createErrorLog, installGlobalHandlers, showErrorBanner } from './error-report.js';
-import { LANGUAGES, createI18n, resolveLanguage } from './i18n.js';
+import { LANGUAGES, createI18n, resolveLanguage, dateLocale } from './i18n.js';
 import { createIdb } from './idb.js';
 import { buildPath, createRouter } from './router.js';
 import { createSearch } from './search.js';
@@ -36,6 +39,8 @@ import { renderCompare, renderPosition, renderTimeline } from './views.js';
 import { renderDiagnostics, renderSettings, renderSources } from './viewer.js';
 import { importBlock } from './import-ui.js';
 import { loadCollectionStatus, loadLenses, loadMyLibrary } from './my-library.js';
+import { loadMyMedia } from './my-media.js';
+import { loadWriting, renderDraft, renderWritingList } from './writing.js';
 import { backupBlock, renderProject, renderWorkspace } from './workspace-ui.js';
 import {
   historyButtons,
@@ -84,8 +89,10 @@ installGlobalHandlers(window, errorLog, (entry) =>
 );
 
 const state = {
-  lenses: [],
+  lenses: { current: null, open: [] },
   myLibrary: null,
+  myMedia: null,
+  writing: null,
   serviceWorker: null,
   persisted: null,
   pending: null,
@@ -111,6 +118,7 @@ const OPTIONAL_FILES = {
   site: {},
   'thinkers-page': null,
   'short-titles': [],
+  renamed: {},
 };
 
 /** Reads the pack files into one context. An older collection that lacks an optional file gets an empty one. */
@@ -167,6 +175,7 @@ const NOT_REMEMBERED = new Set([
   'search',
   'settings',
   'diagnostics',
+  'collections',
   'start',
   'notFound',
   'workspace',
@@ -189,12 +198,23 @@ async function diagnosticsReport() {
     idb,
     collections: await loadCollectionStatus({ baseUrl }),
   });
-  const date = new Intl.DateTimeFormat(i18n.uiLanguage, { dateStyle: 'medium', timeStyle: 'short' });
+  const date = new Intl.DateTimeFormat(dateLocale(i18n.uiLanguage), { dateStyle: 'medium', timeStyle: 'short' });
   return formatDiagnosticsReport(data, tt, (iso) => date.format(new Date(iso)));
 }
 
 let router;
+let stopOutline = null;
 async function render(route) {
+  // An address with an id the knowledge base has since re-keyed (D154) goes to the page under its new id.
+  const id = route.params?.id;
+  const now = id && state.ctx?.data ? state.ctx.data.current(id) : id;
+  if (now !== id && state.ctx.data.resolve(now) !== null) {
+    const path = state.ctx.data.pathOf(now);
+    if (path !== null) {
+      router.go(path + location.search + location.hash, { replace: true });
+      return;
+    }
+  }
   const ctx = {
     ...(state.ctx ?? {}),
     href: (path) => router.hrefFor(path),
@@ -202,12 +222,16 @@ async function render(route) {
     uiLanguage: i18n.uiLanguage,
     contentLanguage: i18n.contentLanguage,
     storageText: mb((await storageUse({ idb })).measuredBytes),
+    myLibrary: state.myLibrary,
+    myMedia: state.myMedia,
   };
   const args = { doc, t: tt, ctx };
   const pageCtx = {
     idb,
     random: Math.random,
     myLibrary: state.myLibrary,
+    myMedia: state.myMedia,
+    writing: state.writing,
     lenses: state.lenses,
     baseUrl,
     uiLanguage: i18n.uiLanguage,
@@ -223,9 +247,24 @@ async function render(route) {
     appVersion,
     now: () => new Date(),
     origin: location.origin,
+    // The sections of the page shown, which a note may be written on (D105).
+    sections: () => pageSections(doc),
   };
   let view;
-  if (route.name === 'diagnostics') view = renderDiagnostics({ doc, t: tt, report: await diagnosticsReport() });
+  // The owner's drafts are asked for afresh each time, so a check made meanwhile is seen.
+  if (route.name === 'writing' || route.name === 'draft') {
+    state.writing = (await loadWriting({ baseUrl })) ?? state.writing;
+    const added = async (id) => {
+      state.writing = (await loadWriting({ baseUrl })) ?? state.writing;
+      router.go(`/writing/${id}`);
+    };
+    const writingCtx = { ...pageCtx, writing: state.writing, reload: () => router.show(), added };
+    view =
+      route.name === 'writing'
+        ? await renderWritingList(writingCtx)
+        : await renderDraft(writingCtx, route.params.id, { search: location.search });
+  } else if (route.name === 'diagnostics') view = renderDiagnostics({ doc, t: tt, report: await diagnosticsReport() });
+  else if (route.name === 'collections') view = renderCollections(pageCtx);
   else if (route.name === 'settings') {
     view = renderSettings(args);
     if (state.ctx !== null) view.append(importBlock(pageCtx, { current: state.ctx.collection }), backupBlock(pageCtx));
@@ -273,16 +312,35 @@ async function render(route) {
     const scholar = state.ctx.data.thinkers.get(route.params.id)?.kind === 'scholar';
     view = (scholar ? renderScholar : renderThinker)(pageCtx, route.params.id);
   } else view = notFound(pageCtx);
+  stopOutline?.();
   viewEl.replaceChildren(view);
-  if (!NOT_REMEMBERED.has(route.name) && view.querySelector('h1'))
-    writeLast({ path: buildPath(route.name, route.params), title: view.querySelector('h1').textContent });
+  // The side margins of a very wide window (D102, D103): shown by the desktop stylesheet, hidden elsewhere.
+  let routePath = '/';
+  try {
+    routePath = buildPath(route.name, route.params);
+  } catch {
+    // a page with no address of its own (not found): nothing in the margins points at it
+  }
+  stopOutline = attachMargins({ doc, t: tt, viewEl, href: ctx.href, currentPath: routePath });
+  // The closed-testing warning is said once, on the home page, not on every page.
+  doc.getElementById('test-banner').hidden = !(state.session?.meta?.closedTesting && route.name === 'home');
+  if (!NOT_REMEMBERED.has(route.name) && view.querySelector('h1')) {
+    const visit = { path: buildPath(route.name, route.params), title: view.querySelector('h1').textContent };
+    writeLast(visit);
+    rememberVisit(visit);
+  }
   doc.title = `${view.querySelector('h1')?.textContent ?? ''} — ${tt('app_title')}`.replace(/^ — /, '');
   viewEl.focus({ preventScroll: false });
   window.scrollTo(0, 0);
-  if (location.hash)
-    viewEl
-      .querySelector(CSS.escape ? `#${CSS.escape(decodeURIComponent(location.hash.slice(1)))}` : location.hash)
-      ?.scrollIntoView();
+  if (location.hash) {
+    const name = decodeURIComponent(location.hash.slice(1));
+    // A section of the page ("#s-<key>", D105) is found by its key when its heading has an id of its own.
+    const target =
+      viewEl.querySelector(CSS.escape ? `#${CSS.escape(name)}` : location.hash) ??
+      (name.startsWith('s-') ? viewEl.querySelector(`[data-section-key="${CSS.escape(name.slice(2))}"]`) : null);
+    target?.scrollIntoView();
+  }
+  view.afterShow?.();
   const select = doc.getElementById('ui-language');
   if (select) {
     select.addEventListener('change', async () => {
@@ -357,8 +415,12 @@ async function start() {
   i18n.setDefaults({ subject: site.subjectShort ?? site.subject ?? '', subject_full: site.subject ?? '' });
   // Only on the reader's own machine: a private map of the reader's Zotero and Calibre copies (never on a public site).
   state.myLibrary = await loadMyLibrary({ baseUrl });
+  // The owner's audio and video summaries (D152), on the owner's computer only.
+  state.myMedia = await loadMyMedia({ baseUrl });
   state.lenses = await loadLenses({ baseUrl });
-  if (session.meta.closedTesting) doc.getElementById('test-banner').hidden = false;
+  if (state.lenses.open.length > 0) doc.getElementById('nav-collections').hidden = false;
+  state.writing = await loadWriting({ baseUrl });
+  if (state.writing) doc.getElementById('nav-writing').hidden = false;
   doc.documentElement.dataset.collection = session.version;
   setStatus(navigator.onLine ? tt('status_ready') : tt('status_offline_ready'), { quiet: true });
   router.show();

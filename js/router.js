@@ -28,6 +28,9 @@ export const ROUTES = [
   { name: 'about', pattern: /^\/about\/?$/, params: [] },
   { name: 'settings', pattern: /^\/settings\/?$/, params: [] },
   { name: 'diagnostics', pattern: /^\/diagnostics\/?$/, params: [] },
+  { name: 'collections', pattern: /^\/collections\/?$/, params: [] },
+  { name: 'writing', pattern: /^\/writing\/?$/, params: [] },
+  { name: 'draft', pattern: /^\/writing\/([^/]+)\/?$/, params: ['id'] },
 ];
 
 /** The part of a pathname under the base, always starting with "/". */
@@ -98,6 +101,12 @@ export function buildPath(name, params = {}) {
       return '/settings';
     case 'diagnostics':
       return '/diagnostics';
+    case 'collections':
+      return '/collections';
+    case 'writing':
+      return '/writing';
+    case 'draft':
+      return `/writing/${encodeURIComponent(params.id)}`;
     default:
       throw new Error(`Unknown route ${name}`);
   }
@@ -122,7 +131,8 @@ export function createRouter({ window: win = globalThis.window, base = '/', rend
     if (link === null || link === undefined) return;
     event.preventDefault();
     const target = new URL(link.href, win.location.href);
-    go(stripBase(target.pathname, normalBase) + target.search);
+    // The place on the page (a section a note belongs to, say) is kept; the page scrolls to it once shown.
+    go(stripBase(target.pathname, normalBase) + target.search + target.hash);
   });
 
   return { go, show, current, hrefFor: (path) => normalBase + path.replace(/^\//, '') };

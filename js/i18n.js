@@ -7,6 +7,9 @@ export const DEFAULT_UI_LANGUAGE = 'en';
 export const DEFAULT_CONTENT_LANGUAGE = 'en';
 export const SETTINGS_KEY = 'cl_settings';
 
+/** The locale for dates and times: English is written in British order ("30 Nov 2026, 00:47"), D111; other languages as they are. */
+export const dateLocale = (language) => (String(language ?? '').startsWith('en') ? 'en-GB' : language);
+
 /** The language to use for a browser's preferred list, falling back to English. */
 export function resolveLanguage(preferred, available = Object.keys(LANGUAGES)) {
   for (const tag of preferred ?? []) {

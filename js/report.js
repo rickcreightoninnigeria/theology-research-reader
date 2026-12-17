@@ -2,12 +2,13 @@
 // reader's own words. Nothing is sent by the app: the reader copies the message or opens it in their own mail program.
 
 /** The message text. `free` is what the reader typed (it may be empty). */
-export function buildReportMessage({ key, title, collectionVersion, appVersion, free = '' }) {
+export function buildReportMessage({ key, title, work = [], collectionVersion, appVersion, free = '' }) {
   return [
     'Theology Research Reader: report a problem or suggest a correction',
     '',
     `Record: ${key}`,
     title ? `Title: ${title}` : null,
+    ...work,
     `Collection version: ${collectionVersion}`,
     `App version: ${appVersion}`,
     '',

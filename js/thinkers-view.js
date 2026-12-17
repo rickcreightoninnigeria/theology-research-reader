@@ -2,6 +2,7 @@
 // (build/thinkers-page.js) and carried by private packs only. Derived entries are suggestions, and say so; only an entry the owner
 // confirmed is marked confirmed. A person the pack does not hold is left out, and an empty section is not shown.
 
+import { lensHref } from './my-library.js';
 import { segmentTitles, titleIndex } from './title-links.js';
 import { aiBadge, badge, el, linkTo, richText } from './ui.js';
 
@@ -33,17 +34,11 @@ export function elsewhereSection(ctx, id) {
       // How many of those are by that collection's own subject.
       row.engagedOwn > 0 && !row.subject ? count('else_engaged_own', row.engagedOwn, { name: lens.title }) : null,
     ].filter(Boolean);
-    // Where this computer can open that collection (the desktop app), a plain link the app's window follows itself.
+    // Where this computer can open that collection: the desktop app's window, or the browser version on its own port.
     const path = data.pathOf(id);
+    const target = path === null ? null : lensHref(ctx.lenses, row.lens, path, { href: ctx.href });
     const open =
-      path !== null && ctx.lenses?.includes(row.lens)
-        ? el(
-            doc,
-            'a',
-            { href: ctx.href(`/lens/${row.lens}${path}`), class: 'lens-link' },
-            t('else_open', { name: lens.title }),
-          )
-        : null;
+      target !== null ? el(doc, 'a', { href: target, class: 'lens-link' }, t('else_open', { name: lens.title })) : null;
     return el(
       doc,
       'li',

@@ -66,6 +66,23 @@ export function createData(files) {
   }
 
   /** What an id is: { kind, item }, or null. A claim or quotation id is found before a record key (they contain "#"). */
+  // Ids the knowledge base has re-keyed (D154): old key → new key. A claim or quotation of an old key follows its record.
+  const renamed = files.renamed ?? {};
+  function current(id) {
+    if (typeof id !== 'string') return id;
+    const hash = id.indexOf('#');
+    const key = hash === -1 ? id : id.slice(0, hash);
+    return Object.hasOwn(renamed, key) ? renamed[key] + (hash === -1 ? '' : id.slice(hash)) : id;
+  }
+  /** The old ids of an id (or of its claims and quotations: "<old>#c1" for "<new>#c1"), for notes and bookmarks made before. */
+  function formerIds(id) {
+    const hash = id.indexOf('#');
+    const key = hash === -1 ? id : id.slice(0, hash);
+    return Object.keys(renamed)
+      .filter((old) => renamed[old] === key)
+      .map((old) => old + (hash === -1 ? '' : id.slice(hash)));
+  }
+
   function resolve(id) {
     if (sources.has(id)) return { kind: 'source', item: sources.get(id) };
     if (records.has(id)) return { kind: 'record', item: records.get(id) };
@@ -78,7 +95,8 @@ export function createData(files) {
     if (interpretations.has(id)) return { kind: 'interpretation', item: interpretations.get(id) };
     if (pathways.has(id)) return { kind: 'pathway', item: pathways.get(id) };
     if (history.has(id)) return { kind: 'history', item: history.get(id) };
-    return null;
+    const now = current(id);
+    return now === id ? null : resolve(now);
   }
 
   const sourceTitle = (id) => sources.get(id)?.citation?.title ?? sources.get(id)?.displayTitle ?? id;
@@ -119,7 +137,8 @@ export function createData(files) {
   }
 
   /** The path in the app for an id (without the base), or null when the id has no page. */
-  function pathOf(id) {
+  function pathOf(old) {
+    const id = current(old);
     const found = resolve(id);
     if (found === null) return null;
     const { kind, item } = found;
@@ -221,6 +240,8 @@ export function createData(files) {
     shortTitles: files['short-titles'] ?? [],
     corrections: files.corrections ?? [],
     resolve,
+    current,
+    formerIds,
     titleOf,
     pathOf,
     related,

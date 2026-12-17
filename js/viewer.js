@@ -1,3 +1,6 @@
+import { richText } from './ui.js';
+import { openInChoice, setOpenInChoice } from './my-library.js';
+
 // A minimal record viewer: it proves the collection loads, and shows a record's raw fields. It is not the real reading
 // experience (later stages). Everything is built with DOM methods and textContent; record text goes through renderText.
 
@@ -17,13 +20,20 @@ export function renderSources({ doc, t, ctx }) {
   const list = el(doc, 'ul', { id: 'source-list' });
   for (const entry of ctx.masterIndex.entries) {
     const creators = entry.creators.map((c) => c.name).join(', ');
-    const label = `${entry.title ?? entry.id}${creators ? ` — ${creators}` : ''}${entry.year ? ` (${entry.year})` : ''}`;
+    const rest = `${creators ? ` — ${creators}` : ''}${entry.year ? ` (${entry.year})` : ''}`;
+    // A title's *italic* markup is shown as italics, as on the source's own page (escaped first: no markup from the data).
     list.append(
       el(
         doc,
         'li',
         {},
-        el(doc, 'a', { href: ctx.href(`/publication/${encodeURIComponent(entry.id)}`), 'data-link': '', text: label }),
+        el(
+          doc,
+          'a',
+          { href: ctx.href(`/publication/${encodeURIComponent(entry.id)}`), 'data-link': '' },
+          richText(doc, entry.title ?? entry.id),
+          rest,
+        ),
       ),
     );
   }
@@ -44,6 +54,28 @@ export function renderSettings({ doc, t, ctx }) {
   main.append(
     el(doc, 'p', { class: 'hint', text: t('settings_content_language_note', { language: ctx.contentLanguage }) }),
   );
+  // Where the reader's own copies open (D115): only on the reader's computer, and only when Zotero keeps some of them.
+  if (Object.values(ctx.myLibrary?.entries ?? {}).some((e) => e?.open?.zotero === true)) {
+    const choice = openInChoice();
+    const group = el(doc, 'fieldset', { id: 'open-in' }, el(doc, 'legend', { text: t('settings_open_in') }));
+    for (const value of ['viewer', 'zotero']) {
+      const input = el(doc, 'input', { type: 'radio', name: 'open-in', id: `open-in-${value}`, value });
+      input.checked = choice === value;
+      input.addEventListener('change', () => input.checked && setOpenInChoice(value));
+      group.append(
+        el(
+          doc,
+          'p',
+          {},
+          input,
+          ' ',
+          el(doc, 'label', { for: `open-in-${value}`, text: t(`settings_open_in_${value}`) }),
+        ),
+      );
+    }
+    group.append(el(doc, 'p', { class: 'hint', text: t('settings_open_in_note') }));
+    main.append(group);
+  }
   const storage = el(doc, 'p', { id: 'storage-use' });
   storage.textContent = t('settings_storage', { used: ctx.storageText });
   main.append(storage);

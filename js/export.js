@@ -11,11 +11,16 @@ const quoteBlock = (text) =>
 const dateOf = (ms) => (typeof ms === 'number' ? new Date(ms).toISOString().slice(0, 10) : '');
 
 function noteBlock(note, data, collectionVersion) {
-  const target = resolveTarget(data, note.fields.target);
+  // A note on a section of a page names the section (D105).
+  const target = resolveTarget(data, note.fields.target, note.fields.section ?? null);
   const lines = [`### ${target.exists ? target.title : note.fields.target}`, ''];
-  lines.push(`- Reference: \`${referenceOf(note.fields.target)}\``);
+  lines.push(`- Reference: \`${referenceOf(note.fields.target, note.fields.section ?? null)}\``);
   lines.push(`- Collection version: ${collectionVersion}`);
   if (note.fields.createdAt) lines.push(`- Written: ${dateOf(note.fields.createdAt)}`);
+  if (note.fields.ai)
+    lines.push(
+      `- **Written by ${note.fields.ai.by} (AI), not checked.** Asked: ${String(note.fields.ai.asked).replace(/\s+/g, ' ')}`,
+    );
   if (!target.exists)
     lines.push('- **This target no longer exists in the collection version above.** The note is kept as written.');
   lines.push('', quoteBlock(note.fields.text), '');

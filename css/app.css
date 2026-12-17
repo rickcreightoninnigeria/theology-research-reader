@@ -7,6 +7,20 @@
   --border: #d8d3c8;
   --warn-bg: #fff3cd;
   --warn-fg: #4a3b00;
+  --working: #1e5c32;
+  /* The colours of quotations and paraphrases (D136). */
+  --hl-quote: #cdebd1;
+  --hl-source: #d2ecd6;
+  --hl-source-pending: #e9f6eb;
+  --hl-para: #d3e3fa;
+  --hl-pending: #fff0b3;
+  --hl-warn: #ffdcb0;
+  --hl-bad: #f7cfcf;
+  --hl-bad-fg: #7a1010;
+  --hl-line-ok: #2f7a3d;
+  --hl-line-para: #2b5fa8;
+  --hl-line-pending: #8a6d00;
+  --hl-line-warn: #9a5200;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -18,6 +32,19 @@
     --border: #3a3d42;
     --warn-bg: #4a3b00;
     --warn-fg: #ffe69c;
+    --working: #8fd3a3;
+    --hl-quote: #1f4a2a;
+    --hl-source: #1f472a;
+    --hl-source-pending: #18301f;
+    --hl-para: #1e3a5f;
+    --hl-pending: #4a4000;
+    --hl-warn: #5a3810;
+    --hl-bad: #5c2020;
+    --hl-bad-fg: #ffd2d2;
+    --hl-line-ok: #8fd3a3;
+    --hl-line-para: #9dbdf0;
+    --hl-line-pending: #f0d36a;
+    --hl-line-warn: #f5b06a;
   }
 }
 * {
@@ -131,6 +158,13 @@ pre {
 .tags,
 .hint {
   color: var(--muted);
+}
+/* Help and notes that go with a control or a section ("hint" text) read as such (D109): smaller, grey and in the computer's own
+   sans-serif, set apart from the records' own words. On every layout, at the owner's request. */
+.hint {
+  font-family: system-ui, sans-serif;
+  font-size: 0.85rem;
+  line-height: 1.4;
 }
 button,
 select {
@@ -682,6 +716,11 @@ dd ol > li::marker {
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
 }
+/* The side margins (D102, D103) are shown only by the desktop stylesheet, on a very wide window. */
+.margin-left,
+.margin-right {
+  display: none;
+}
 .chapter-sides {
   display: none;
 }
@@ -724,4 +763,695 @@ dd ol > li::marker {
   .chapter-sides {
     display: none;
   }
+}
+
+/* My writing (D97): the owner's drafts and their citations */
+.writing input[type='search'] {
+  font: inherit;
+  min-height: 2.75rem;
+  width: min(100%, 24rem);
+  padding: 0.25rem 0.5rem;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--muted);
+  border-radius: 0.25rem;
+}
+/* Organising drafts (D100): books and their chapters, folded groups and the panel on a draft's page */
+.writing summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  display: list-item;
+  align-content: center;
+}
+.writing .book {
+  margin: 0.75rem 0 0;
+  font-style: italic;
+}
+/* Books, Articles and each book open and close by their heading (D107); the heading keeps its size inside the summary. */
+.writing .fold > summary > h2,
+.writing .fold > summary > h3 {
+  display: inline;
+  margin: 0;
+}
+.writing .fold {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+}
+.writing .fold > summary {
+  margin: 0.75rem 0 0.25rem;
+}
+.writing .book-group {
+  position: relative;
+  margin-left: 1rem;
+}
+.writing .fold-book > summary {
+  padding-right: 3rem;
+}
+.writing .fold-book > .rename-book-form,
+.writing .fold-book > ul {
+  margin-left: 1rem;
+}
+/* The pencil at the end of the book's title line (D108); its words are its tooltip and its name for screen readers. */
+.writing .rename-book {
+  position: absolute;
+  top: 0; /* level with the title: the title's top margin moves the whole group down */
+  right: 0;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.writing .rename-book:hover,
+.writing .rename-book:focus-visible,
+.writing .rename-book[aria-expanded='true'] {
+  opacity: 1;
+}
+.writing input[type='text'],
+.writing select {
+  font: inherit;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: 0.25rem 0.5rem;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--muted);
+  border-radius: 0.25rem;
+}
+.writing #org-book {
+  width: min(100%, 28rem);
+}
+/* A draft in the list (D110): its title on one line, and under it the file, the count and the date of the check, smaller and grey. */
+.writing .draft-item {
+  margin: 0 0 0.6rem;
+}
+.writing .draft-title,
+.writing .draft-detail {
+  display: block;
+}
+.writing .draft-detail {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+/* On a draft's page: the file and the date of the check on two lines (help text's type); the three actions on one line, the help for
+   them close beneath as two points. */
+.writing .draft-file span {
+  display: block;
+}
+.writing .draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0 0.25rem;
+}
+.writing .newer-hint {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+}
+.writing .newer-hint li {
+  margin: 0.15rem 0;
+}
+/* "Choose a different copy…" and "I have no copy" (D121), and the files the check also considered, under a work in Works cited. */
+.writing .copy-choice {
+  margin: 0.25rem 0 0.75rem;
+}
+/* A copy the check is unsure of, and the files with similar names to choose from (D148). */
+.writing .copy-doubt {
+  margin: 0.25rem 0;
+  padding: 0.25rem 0.5rem;
+  border-left: 3px solid var(--warn-fg);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.writing .similar {
+  margin: 0.25rem 0;
+}
+.writing .similar select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+/* The passage the owner pasted from their copy (D150). */
+.writing .paste-box {
+  margin: 0.25rem 0;
+}
+.writing .paste-box summary {
+  cursor: pointer;
+}
+.writing .pasted-text {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+/* Beside a quotation not found in a doubtful copy (D149); in the narrow citation panel the list takes the whole width. */
+.writing .similar-box {
+  margin: 0.5rem 0;
+  padding: 0.25rem 0.5rem;
+  border-left: 3px solid var(--warn-fg);
+}
+.writing .similar-box .hint {
+  margin: 0.25rem 0;
+}
+.cite-panel-body .similar select {
+  display: block;
+  width: 100%;
+  margin: 0.25rem 0;
+}
+.writing .copy-others ul {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+.writing .copy-others li {
+  margin: 0.25rem 0;
+}
+/* What a Claude chat reported (D122): set apart, with its AI label, beside TRR's own result. */
+.writing .chat-findings {
+  margin: 0.5rem 0;
+}
+.writing .chat-finding {
+  margin: 0.4rem 0;
+  padding: 0.3rem 0.75rem;
+  border-left: 3px dashed var(--muted);
+  font-family: system-ui, sans-serif;
+  font-size: 0.9rem;
+}
+.writing .chat-finding p {
+  margin: 0.15rem 0;
+}
+.writing .chat-label {
+  color: var(--muted);
+  font-style: italic;
+}
+.writing .chat-reports {
+  margin: 1rem 0;
+}
+.writing #chat-prompt-text {
+  width: 100%;
+  font:
+    0.85rem/1.4 ui-monospace,
+    monospace;
+}
+.writing .chat-report {
+  margin: 0.75rem 0;
+}
+.writing .chat-report-name {
+  font-weight: 700;
+  margin-bottom: 0;
+}
+/* A draft's details (D123): Organise and Publication side by side on one line; the open one takes the full width beneath the others. */
+.writing .draft-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.writing .draft-details > details {
+  margin: 0;
+  flex: 1 1 16rem;
+}
+.writing .draft-details > details[open] {
+  flex-basis: 100%;
+  order: 1;
+}
+/* The citation panel of "Read the draft" (D124): here a popup over the text, filling a narrow screen; the desktop layer makes it a
+   panel beside the text. A footnote with no citation is a small number that opens it too. */
+.cite-panel {
+  width: min(48rem, 100vw - 1rem);
+  max-height: calc(100vh - 1rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  color: var(--fg);
+}
+.cite-panel::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.cite-panel-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+.cite-panel-bar h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.cite-panel-nav,
+.cite-panel-foot {
+  margin: 0;
+}
+.cite-panel-jump-form {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.cite-panel-jump {
+  width: 4em;
+}
+.cite-panel-jump[aria-invalid='true'] {
+  outline: 2px solid var(--danger, #b00020);
+}
+.cite-panel-body {
+  padding: 0 1rem;
+}
+.cite-panel-body .citation-check {
+  border-top: 0;
+}
+.cite-panel-body .citation-check > h3:first-child {
+  display: none;
+}
+.cite-panel-foot {
+  padding: 0.75rem 1rem 1rem;
+  border-top: 1px solid var(--border);
+}
+.writing button.plain-note {
+  min-height: 1.5rem;
+  min-width: 1.5rem;
+  margin: 0 0.1rem;
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  vertical-align: super;
+  border: 1px dotted var(--muted);
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--fg);
+}
+.writing .back-to-draft {
+  margin: 0.5rem 0 1rem;
+}
+/* "Show in Zotero" after a reference (D126): Zotero's icon in a small framed button, its name as a tooltip. */
+.writing a.zotero-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  margin-left: 0.15rem;
+  vertical-align: middle;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--card);
+}
+.writing a.zotero-button:hover {
+  border-color: var(--accent);
+}
+.writing a.zotero-button img {
+  display: block;
+}
+/* How a work is cited (D130): a question when TRR is unsure, otherwise a quiet line with a switch. */
+.writing .cited-by {
+  margin: 0.25rem 0 0.5rem;
+}
+.writing .cited-by-ask {
+  padding: 0.4rem 0.75rem;
+  border-left: 3px solid var(--warn-fg);
+  background: var(--warn-bg);
+}
+.writing .cited-by-ask p {
+  margin: 0.25rem 0;
+}
+.writing .cited-by .link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  font: inherit;
+}
+.writing .draft-warning {
+  color: var(--warn-fg);
+}
+/* The Publication panel (D112): wide boxes for the journal, DOI and address; year, volume, issue and pages side by side. */
+.writing #publication .pub-wide {
+  width: min(100%, 32rem);
+}
+.writing #publication .pub-short {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.writing #publication .pub-short input {
+  width: auto;
+}
+.writing #publication .pub-short label {
+  display: block;
+}
+.writing #publication h2.pub-sub {
+  margin: 1rem 0 0.4rem;
+  font-size: 1rem;
+  border: 0;
+}
+#pub-zotero-found li {
+  margin: 0 0 0.6rem;
+}
+#pub-zotero-found li > span:first-child {
+  display: block;
+}
+/* Long book titles fit the rename box (D108). */
+.writing .rename-book-form input[type='text'] {
+  width: 100%;
+}
+/* The note under the rename box stands close beneath it (its type is the desktop's help text, D109). */
+.writing .rename-book-form .hint {
+  margin-top: -0.5rem;
+}
+.writing input[type='checkbox'] + label {
+  display: inline;
+  font-weight: normal;
+}
+/* The switches between a page's views (a draft's Citations, Read the draft, Works cited, Ask Claude; the list's Active, Completed and
+   so on) look like tabs, set apart from the buttons that do something: a strip with a line under it, the chosen view's tab joined to
+   the page below it and marked by a bar along its top as well as by its weight. */
+.writing-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 1.5rem 0 1rem;
+  border-bottom: 2px solid var(--border);
+}
+.writing .writing-tabs button {
+  margin-bottom: -2px;
+  padding: 0.4rem 1rem;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 0.4rem 0.4rem 0 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+.writing .writing-tabs button:hover {
+  border-color: var(--border);
+  background: var(--card);
+}
+.writing .writing-tabs button[aria-pressed='true'] {
+  border: 2px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-bottom: 2px solid var(--bg);
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 700;
+}
+.writing button[aria-pressed='true'] {
+  border: 2px solid var(--accent);
+  font-weight: 700;
+}
+.citation-check {
+  border-top: 1px solid var(--border);
+}
+.citation-check .item {
+  margin: 1rem 0 1.5rem;
+}
+.sides {
+  display: grid;
+  gap: 0 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+.sides h4 {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+.sides p {
+  margin-top: 0.3rem;
+}
+.verdict-line {
+  margin: 0.3rem 0;
+}
+.verdict-line.check {
+  font-weight: 700;
+  color: var(--warn-fg);
+  background: var(--warn-bg);
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.25rem;
+}
+.writing mark {
+  padding: 0 0.1em;
+}
+/* The owner's quotation beside the source's passage (yellow): green where it agrees, and any word that differs red with a wavy
+   underline, so that the colour is not the only sign. The lines above it say in words what differs. */
+.writing mark.hl {
+  color: var(--fg);
+  padding: 0 0.1em;
+}
+/* A quotation found as quoted, or marked correct: green, with the source's words in a lighter green; a paraphrase marked correct: blue;
+   one not yet marked: yellow; to look at: orange; a mistake: red. Each has its own underline as well (D136). */
+.writing mark.hl-quote {
+  background: var(--hl-quote);
+  /* A fine line (D140): colour is not the only sign, without weighing the text down. */
+  box-shadow: inset 0 -1px var(--hl-line-ok);
+}
+.writing mark.hl-source {
+  background: var(--hl-source);
+  box-shadow: inset 0 -1px var(--hl-line-ok);
+}
+.writing mark.hl-source-pending {
+  /* The source of a paraphrase not yet marked correct (D151): a paler green, dashed like the paraphrase it backs. */
+  background: var(--hl-source-pending);
+  border-bottom: 1px dashed var(--hl-line-ok);
+}
+.writing .para-box {
+  margin: 0.5rem 0;
+}
+.writing mark.hl-para {
+  background: var(--hl-para);
+  box-shadow: inset 0 -1px var(--hl-line-para);
+}
+.writing mark.hl-pending {
+  background: var(--hl-pending);
+  border-bottom: 2px dashed var(--hl-line-pending);
+}
+.writing mark.hl-warn {
+  background: var(--hl-warn);
+  border-bottom: 2px dotted var(--hl-line-warn);
+}
+.writing mark.hl-fix {
+  background: var(--hl-bad);
+  color: var(--hl-bad-fg);
+  text-decoration: underline wavy;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.writing .colour-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0;
+  margin: 0.5rem 0 1rem;
+  list-style: none;
+}
+.writing .quote-differs {
+  background: var(--hl-bad);
+  color: var(--hl-bad-fg);
+  text-decoration: underline wavy;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.writing button.link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+}
+/* A citation in the text: a small numbered button, outlined by what has been found or marked */
+.writing button.cite-marker {
+  min-height: 1.5rem;
+  min-width: 1.5rem;
+  margin: 0 0.1rem;
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  vertical-align: super;
+  border: 1px solid var(--muted);
+  border-radius: 0.25rem;
+  background: var(--card);
+  color: var(--fg);
+}
+.writing button.cite-marker.look {
+  border: 2px dashed var(--warn-fg);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.writing button.cite-marker.fix {
+  border: 3px solid var(--warn-fg);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-weight: 700;
+}
+.writing button.cite-marker.ok {
+  border: 2px solid var(--accent);
+}
+/* Waiting for the computer: set apart from ordinary text, with a turning ring (still for readers who ask for less motion). */
+.writing .working {
+  color: var(--working);
+  font-family: system-ui, sans-serif;
+  font-style: italic;
+}
+.writing .working::before {
+  content: '';
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.4em;
+  vertical-align: -0.1em;
+  border: 0.16em solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: working-turn 0.9s linear infinite;
+}
+.writing-action .working {
+  margin-left: 0.6em;
+}
+@keyframes working-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .writing .working::before {
+    animation: none;
+  }
+}
+.writing li {
+  margin: 0.5rem 0;
+}
+@media print {
+  .writing button:not(.cite-marker),
+  .writing .marks {
+    display: none;
+  }
+}
+
+/* What "Find with Claude" would send, shown before it is sent (D98). */
+.writing .page-text {
+  max-height: 22rem;
+  overflow: auto;
+  padding-right: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.writing .opinion {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+  margin-block: 0.75rem;
+}
+.writing .opinion .reason {
+  white-space: pre-wrap;
+}
+.writing pre.sent {
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 0.8rem;
+}
+
+.writing .found-by {
+  font-style: italic;
+}
+
+.writing-find input + label {
+  display: inline;
+  font-weight: normal;
+}
+
+/* "Ask Claude" (D98): what will be sent, and replies, always marked as AI-written. */
+.ask-ai pre.sent {
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 0.8rem;
+}
+.claude-form select,
+.claude-form textarea,
+.claude-form input[type='text'] {
+  font: inherit;
+  display: block;
+  width: 100%;
+  background: var(--bg);
+  color: var(--fg);
+}
+.claude-reply {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-label {
+  font-style: italic;
+  font-weight: 700;
+}
+
+/* "My highlights in Zotero" (D114): the owner's own marks, each with Zotero's colour as a bar beside it. */
+#my-highlights ol.highlights {
+  list-style: none;
+  padding: 0;
+}
+#my-highlights li.highlight {
+  border-left: 4px solid var(--border, #999);
+  padding: 0.1rem 0 0.1rem 0.75rem;
+  margin: 0.75rem 0;
+}
+#my-highlights .highlight-text {
+  margin: 0;
+  font-style: italic;
+}
+#my-highlights .highlight-comment {
+  margin: 0.3rem 0 0;
+}
+#my-highlights .highlight-meta {
+  margin: 0.2rem 0 0;
+  font-family: system-ui, sans-serif;
+  font-size: 0.85rem;
+  color: var(--muted, #555);
+}
+
+/* The owner's audio and video summaries (D152). */
+.my-media .media-list {
+  list-style: none;
+  padding: 0;
+}
+.my-media .media-item {
+  margin: 0.4rem 0 0.8rem;
+}
+.my-media .media-kind {
+  font-size: 0.85em;
+  font-weight: 600;
+}
+.my-media .media-player {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  margin-top: 0.4rem;
+}
+.my-media audio.media-player {
+  height: 2.5rem;
+}
+.my-media .media-part {
+  font-size: 1em;
+  margin: 1rem 0 0.2rem;
 }

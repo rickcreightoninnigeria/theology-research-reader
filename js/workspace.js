@@ -4,13 +4,13 @@
 // gets `deleted: true` with its own timestamp, so an older backup cannot bring it back. Only "delete all my data" removes records.
 //
 // Key forms in `userdata`:
-//   note:<id>                  fields: target, text, createdAt, deleted
+//   note:<id>                  fields: target, text, createdAt, deleted, and ai (only where an AI wrote it)
 //   bookmark:<target id>       fields: target, deleted               (one per target, so two devices agree)
 //   project:<id>               fields: title, question, kind ('project' or 'reading-list'), deleted
 //   projitem:<project>|<target> fields: project, target, order, deleted
-//   progress:<target id>       fields: target, state ('unread', 'reading', 'read')
+//   progress:<target id>       fields: target, state ('unread', 'summary', 'reading', 'read'; 'summary' = read the KB summary, D138)
 
-export const PROGRESS_STATES = ['unread', 'reading', 'read'];
+export const PROGRESS_STATES = ['unread', 'summary', 'reading', 'read'];
 export const PROJECT_KINDS = ['project', 'reading-list'];
 
 /** A new stable id. */
@@ -32,9 +32,19 @@ async function listPrefix(idb, prefix) {
 
 // ── notes ──────────────────────────────────────────────────────────────────────
 
-export async function addNote({ idb, target, text, now = Date.now(), id = newId() }) {
+/** `ai` marks a note that an AI wrote (D98): { by, asked }. It stays with the note, so it is never taken for the reader's own. */
+/**
+ * Adds a note. `target` is a record or source, one of its claims or quotations, or a section of its page ("<id>#s:<section key>", D105);
+ * `section` is that section's name as the page showed it, kept so the note can say where it belongs.
+ */
+export async function addNote({ idb, target, text, ai = null, section = null, now = Date.now(), id = newId() }) {
   const key = `note:${id}`;
-  await idb.setFields('userdata', key, { target, text, createdAt: now, deleted: false }, now);
+  await idb.setFields(
+    'userdata',
+    key,
+    { target, text, createdAt: now, deleted: false, ...(ai ? { ai } : {}), ...(section ? { section } : {}) },
+    now,
+  );
   return key;
 }
 
@@ -46,8 +56,10 @@ export const deleteNote = ({ idb, key, now = Date.now() }) => idb.setFields('use
 export async function listNotes(idb, { targets = null } = {}) {
   const notes = await listPrefix(idb, 'note:');
   const wanted = targets === null ? null : new Set(targets);
+  // A note on a section of a page belongs to that page.
+  const inSection = (target) => typeof target === 'string' && wanted.has(target.replace(/#s:[^#]*$/, ''));
   return notes
-    .filter((n) => wanted === null || wanted.has(n.fields.target))
+    .filter((n) => wanted === null || wanted.has(n.fields.target) || inSection(n.fields.target))
     .sort((a, b) => (a.fields.createdAt ?? 0) - (b.fields.createdAt ?? 0));
 }
 
@@ -137,19 +149,38 @@ export async function deleteEverything(idb) {
  * What a note or bookmark points at, now. `exists` is false when the target is gone from the current collection (a claim that
  * was removed in an update, for example); the note is then shown with a clear message, never lost.
  */
-export function resolveTarget(data, target) {
-  const found = data.resolve(target);
+/** The parts of a section target ("<id>#s:<key>"), or null for any other target. */
+export function sectionTarget(target) {
+  const m = /^(.+)#s:([a-z0-9-]+)$/.exec(String(target ?? ''));
+  return m === null ? null : { base: m[1], key: m[2] };
+}
+
+/**
+ * What a note or bookmark points at. A section of a page resolves through its page: its title and address are the page's, with the
+ * section's name (`section`, as kept with the note) after the title and its place on the page in the address.
+ */
+export function resolveTarget(data, target, section = null) {
+  const inSection = sectionTarget(target);
+  const id = inSection?.base ?? target;
+  const found = data.resolve(id);
+  const path = found === null ? null : data.pathOf(id);
+  const name = section ?? inSection?.key;
   return {
     exists: found !== null,
     kind: found?.kind ?? null,
-    title: found === null ? target : data.titleOf(target),
-    path: found === null ? null : data.pathOf(target),
-    reference: referenceOf(target),
+    title: found === null ? target : inSection ? `${data.titleOf(id)} · ${name}` : data.titleOf(id),
+    path: path !== null && inSection ? `${path}#s-${inSection.key}` : path,
+    reference: referenceOf(target, section),
   };
 }
 
-/** `ODonovan1996-desire-ch05 · claim 3` for a claim id; the id itself for anything else. */
-export function referenceOf(id) {
+/**
+ * `ODonovan1996-desire-ch05 · claim 3` for a claim id, `… · quotation 2` for a quotation, `… · section Summary` for a section of the page
+ * (with the section's name when it was kept); the id itself for anything else.
+ */
+export function referenceOf(id, section = null) {
+  const s = sectionTarget(id);
+  if (s !== null) return `${s.base} · section ${section ?? s.key}`;
   const m = /^(.+)#c(\d+)$/.exec(id);
   if (m !== null) return `${m[1]} · claim ${m[2]}`;
   const q = /^(.+)#q(\d+)$/.exec(id);
